@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Frogger — Simple Game</title>
+  <style>
+    /* Simple styling to center the game and make it responsive */
+    :root{
+      --bg: #e9f7ef;
+      --road: #333;
+      --lane-line: #fff3;
+      --grass: #b7e7a7;
+      --water: #90d1ff;
+      --frog: #2b9f4a;
+      --car: #ff6b6b;
+      --ui: #1f2937;
+      --accent: #ffb703;
+    }
+
+    html,body{
+      height:100%;
+      margin:0;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+      background: linear-gradient(180deg,var(--bg),#fff);
+      color:var(--ui);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:1rem;
+    }
+
+    .wrapper{
+      width:100%;
+      max-width:920px;
+    }
+
+    header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:1rem;
+      margin-bottom:0.75rem;
+    }
+
+    h1{
+      font-size:1.25rem;
+      margin:0;
+    }
+
+    .controls{
+      display:flex;
+      gap:0.5rem;
+      align-items:center;
+      font-size:0.95rem;
+    }
+
+    .panel{
+      background:#fff;
+      border-radius:10px;
+      padding:0.6rem;
+      box-shadow:0 6px 20px rgba(27,31,35,0.08);
+      display:flex;
+      gap:0.75rem;
+      align-items:center;
+    }
+
+    button{
+      background:var(--accent);
+      border:none;
+      color:#111;
+      padding:0.45rem 0.6rem;
+      border-radius:8px;
+      font-weight:700;
+      cursor:pointer;
+    }
+    button:active{ transform: translateY(1px); }
+
+    canvas{
+      width:100%;
+      height:auto;
+      border-radius:12px;
+      display:block;
+      background:linear-gradient(#e6fbff,#e9f7ef 60%);
+      box-shadow:0 10px 30px rgba(16,24,40,0.08);
+    }
+
+    .legend{
+      margin-top:0.5rem;
+      display:flex;
+      gap:0.5rem;
+      flex-wrap:wrap;
+      font-size:0.9rem;
+      align-items:center;
+    }
+
+    .badge{
+      display:inline-flex;
+      gap:0.4rem;
+      align-items:center;
+      background:#fff;
+      padding:0.35rem 0.5rem;
+      border-radius:8px;
+      box-shadow:0 6px 18px rgba(27,31,35,0.06);
+    }
+
+    .dot{ width:12px; height:12px; border-radius:50%; display:inline-block; }
+
+    footer{
+      margin-top:0.65rem;
+      text-align:center;
+      font-size:0.85rem;
+      color:#6b7280;
+    }
+
+    /* Mobile: add simple on-screen arrows */
+    .touch-controls{
+      display:none;
+      gap:6px;
+      margin-top:0.75rem;
+      justify-content:center;
+    }
+
+    .tc-btn{
+      width:56px;
+      height:56px;
+      background:linear-gradient(180deg,#fff,#ffd);
+      border-radius:12px;
+      border:1px solid rgba(16,24,40,0.06);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:700;
+      user-select:none;
+    }
+
+    @media (max-width:640px){
+      .touch-controls{ display:flex; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <header>
+      <h1>Frogger — cross the road</h1>
+      <div class="controls">
+        <div class="panel">
+          <div>Score: <strong id="score">0</strong></div>
+          <div style="width:10px"></div>
+          <div>Lives: <strong id="lives">3</strong></div>
+          <div style="width:10px"></div>
+          <div>Level: <strong id="level">1</strong></div>
+        </div>
+        <button id="restart">Restart</button>
+      </div>
+    </header>
+
+    <canvas id="game"></canvas>
+
+    <div class="legend" aria-hidden="true">
+      <div class="badge"><span class="dot" style="background:var(--frog)"></span> Frog</div>
+      <div class="badge"><span class="dot" style="background:var(--car)"></span> Cars</div>
+      <div class="badge"><span class="dot" style="background:var(--road)"></span> Road lanes</div>
+      <div class="badge"><span class="dot" style="background:var(--water)"></span> River (safe islands at top)</div>
+    </div>
+
+    <div class="touch-controls" id="touch">
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div class="tc-btn" id="up">↑</div>
+        <div style="display:flex;gap:6px;justify-content:center">
+          <div class="tc-btn" id="left">←</div>
+          <div class="tc-btn" id="down">↓</div>
+          <div class="tc-btn" id="right">→</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Use arrow keys or tap arrows on mobile. Reach the other shore to score. Take a screenshot for your assignment.
+    </footer>
+  </div>
+
+<script>
+/*
+  Simple Frogger clone
+  - Canvas based
+  - Player navigates from bottom to top
+  - Avoid cars crossing horizontally
+  - Reach top "bank" to score and advance
+  - Minimal but complete logic, well commented
+*/
+
+/* ====== Setup and responsive canvas ====== */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// Virtual resolution to keep consistent gameplay regardless of screen size
+const VIRTUAL_WIDTH = 800;
+const VIRTUAL_HEIGHT = 600;
+
+function resizeCanvas() {
+  // Fit canvas to container width while preserving aspect ratio
+  const wrapperWidth = canvas.parentElement.clientWidth;
+  const scale = Math.min(1, wrapperWidth / VIRTUAL_WIDTH);
+  canvas.width = VIRTUAL_WIDTH * scale;
+  canvas.height = VIRTUAL_HEIGHT * scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0); // scale drawing operations
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+/* ====== Game state ====== */
+let score = 0;
+let lives = 3;
+let level = 1;
+const maxLives = 5;
+
+document.getElementById('score').textContent = score;
+document.getElementById('lives').textContent = lives;
+document.getElementById('level').textContent = level;
+
+/* ====== Player (the frog) ====== */
+const tile = 50; // base tile size for grid movement
+const lanes = {
+  roadStartY: 300, // y coordinate where the road (cars) starts
+  roadLanes: 5,    // number of road lanes
+  laneHeight: 40
+};
+
+const player = {
+  x: VIRTUAL_WIDTH / 2 - tile/2,
+  y: VIRTUAL_HEIGHT - tile - 10,
+  w: 36,
+  h: 36,
+  color: '#2b9f4a',
+  moving: false
+};
+
+function resetPlayer() {
+  player.x = (VIRTUAL_WIDTH / 2) - player.w / 2;
+  player.y = VIRTUAL_HEIGHT - tile - 10;
+}
+
+/* ====== Car class and traffic generation ====== */
+class Car {
+  constructor(x,y,w,h,speed,dir,color){
+    this.x = x; this.y = y; this.w = w; this.h = h;
+    this.speed = speed; // pixels per second
+    this.dir = dir; // 1 = right, -1 = left
+    this.color = color;
+  }
+  update(dt){
+    this.x += this.speed * this.dir * dt;
+    // Wrap around so cars reappear
+    if (this.dir === 1 && this.x > VIRTUAL_WIDTH + 100) this.x = -200;
+    if (this.dir === -1 && this.x < -300) this.x = VIRTUAL_WIDTH + 150;
+  }
+  draw(ctx){
+    ctx.fillStyle = this.color;
+    roundRect(ctx, this.x, this.y, this.w, this.h, 8, true, false);
+    // windows
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(this.x + this.w*0.15, this.y + 6, this.w*0.22, this.h*0.36);
+    ctx.fillRect(this.x + this.w*0.6, this.y + 6, this.w*0.22, this.h*0.36);
+  }
+}
+
+/* build lanes and populate cars */
+let cars = [];
+function spawnTraffic(forLevel = 1){
+  cars = [];
+  const baseSpeeds = [140, 160, 180, 200, 220]; // per lane
+  const colors = ['#ff6b6b','#ffb86b','#6bafff','#ffd36b','#b86bff'];
+  for(let i=0;i<lanes.roadLanes;i++){
+    const y = lanes.roadStartY + i*lanes.laneHeight;
+    const dir = (i % 2 === 0) ? 1 : -1;
+    const count = 3 + Math.min(2, Math.floor((forLevel-1)/1)); // more cars as level increases
+    for(let j=0;j<count;j++){
+      // spread cars across lane
+      const w = 60 + Math.random()*40;
+      const h = lanes.laneHeight - 8;
+      const spacing = 220;
+      let x = (j * spacing) + (Math.random()*80);
+      // if moving left, flip initial x distribution
+      if(dir === -1) x = VIRTUAL_WIDTH - x;
+      const speed = baseSpeeds[i] + (forLevel-1)*15 + Math.random()*30;
+      const color = colors[i % colors.length];
+      cars.push(new Car(x, y + 4, w, h, speed, dir, color));
+    }
+  }
+}
+
+/* ====== Utilities ====== */
+function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+  if (typeof r === 'undefined') r = 5;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  if (fill) ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
+/* ====== Input handling ====== */
+const keys = {};
+window.addEventListener('keydown', (e)=>{
+  keys[e.key] = true;
+  // prevent arrow scrolling
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+});
+window.addEventListener('keyup', (e)=>{ keys[e.key] = false; });
+
+function movePlayer(dx, dy){
+  const step = tile;
+  const newX = player.x + dx*step;
+  const newY = player.y + dy*step;
+  // keep inside bounds
+  if(newX >= 0 && newX + player.w <= VIRTUAL_WIDTH) player.x = newX;
+  if(newY >= -10 && newY + player.h <= VIRTUAL_HEIGHT) player.y = newY;
+}
+
+/* Touch controls */
+['up','down','left','right'].forEach(id=>{
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.addEventListener('touchstart', (ev)=>{ ev.preventDefault(); 
+    if(id === 'up') tryMove('up');
+    if(id === 'down') tryMove('down');
+    if(id === 'left') tryMove('left');
+    if(id === 'right') tryMove('right');
+  }, {passive:false});
+  el.addEventListener('mousedown', ()=>{ // support mouse taps
+    if(id === 'up') tryMove('up');
+    if(id === 'down') tryMove('down');
+    if(id === 'left') tryMove('left');
+    if(id === 'right') tryMove('right');
+  });
+});
+
+function tryMove(dir){
+  if(dir === 'up') movePlayer(0,-1);
+  if(dir === 'down') movePlayer(0,1);
+  if(dir === 'left') movePlayer(-1,0);
+  if(dir === 'right') movePlayer(1,0);
+}
+
+/* ====== Collision detection ====== */
+function rectsOverlap(a,b){
+  return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+}
+
+/* ====== Game events ====== */
+function loseLife(){
+  lives = Math.max(0, lives - 1);
+  document.getElementById('lives').textContent = lives;
+  if(lives <= 0){
+    gameOver();
+  } else {
+    resetPlayer();
+  }
+}
+
+function scorePoint(){
+  score += 100 + (level-1)*20;
+  document.getElementById('score').textContent = score;
+  // advance level every N points or after each successful crossing
+  levelUp();
+  resetPlayer();
+}
+
+function levelUp(){
+  level += 1;
+  document.getElementById('level').textContent = level;
+  spawnTraffic(level);
+}
+
+/* Game over and restart */
+let running = true;
+function gameOver(){
+  running = false;
+  showGameOver();
+}
+
+function restartGame(){
+  running = true;
+  score = 0; lives = 3; level = 1;
+  document.getElementById('score').textContent = score;
+  document.getElementById('lives').textContent = lives;
+  document.getElementById('level').textContent = level;
+  resetPlayer();
+  spawnTraffic(level);
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+/* ====== Draw functions ====== */
+function drawBackground(ctx){
+  // sky/water top area
+  ctx.fillStyle = '#c8f0ff';
+  ctx.fillRect(0,0,VIRTUAL_WIDTH,150);
+
+  // top bank (goal)
+  ctx.fillStyle = '#a7e5a0';
+  ctx.fillRect(0,150,VIRTUAL_WIDTH,60);
+  // little safe islands
+  const safeW = 80;
+  for(let i=0;i<5;i++){
+    const x = 40 + i*(safeW + 40);
+    ctx.fillStyle = '#d7f3d0';
+    roundRect(ctx, x, 160, safeW, 40, 10, true, false);
+    // small lily or symbol
+    ctx.fillStyle = '#2b9f4a';
+    ctx.beginPath();
+    ctx.arc(x + safeW/2, 180, 6, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // water under bank
+  ctx.fillStyle = '#90d1ff';
+  ctx.fillRect(0,210, VIRTUAL_WIDTH, 90);
+
+  // grass / then road
+  ctx.fillStyle = '#dff0d9';
+  ctx.fillRect(0,300, VIRTUAL_WIDTH, 30);
+
+  // road lanes
+  const roadY = lanes.roadStartY;
+  ctx.fillStyle = '#333';
+  ctx.fillRect(0, roadY, VIRTUAL_WIDTH, lanes.roadLanes * lanes.laneHeight);
+
+  // lane separators
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 2;
+  for(let i=0;i<lanes.roadLanes;i++){
+    const y = roadY + i*lanes.laneHeight + lanes.laneHeight/2;
+    for(let x=0;x<VIRTUAL_WIDTH;x+=40){
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(x, y-2, 28, 4);
+    }
+  }
+
+  // bottom grass
+  ctx.fillStyle = '#bfe8a5';
+  ctx.fillRect(0, roadY + lanes.roadLanes*lanes.laneHeight, VIRTUAL_WIDTH, VIRTUAL_HEIGHT - (roadY + lanes.roadLanes*lanes.laneHeight));
+}
+
+function drawPlayer(ctx){
+  ctx.save();
+  ctx.fillStyle = player.color;
+  // frog body (rounded square)
+  roundRect(ctx, player.x, player.y, player.w, player.h, 8, true, false);
+  // eyes
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(player.x + 8, player.y + 8, 5, 0, Math.PI*2);
+  ctx.arc(player.x + player.w - 8, player.y + 8, 5, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#1f2937';
+  ctx.beginPath();
+  ctx.arc(player.x + 8, player.y + 8, 2.3, 0, Math.PI*2);
+  ctx.arc(player.x + player.w - 8, player.y + 8, 2.3, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ====== Main update and draw loop ====== */
+let lastTime = performance.now();
+spawnTraffic(level);
+
+function update(dt){
+  // read input arrows
+  if(keys['ArrowUp'] || keys['w']) { tryMove('up'); keys['ArrowUp'] = false; keys['w'] = false; }
+  if(keys['ArrowDown'] || keys['s']) { tryMove('down'); keys['ArrowDown'] = false; keys['s'] = false; }
+  if(keys['ArrowLeft'] || keys['a']) { tryMove('left'); keys['ArrowLeft'] = false; keys['a'] = false; }
+  if(keys['ArrowRight'] || keys['d']) { tryMove('right'); keys['ArrowRight'] = false; keys['d'] = false; }
+
+  // update cars
+  cars.forEach(c => c.update(dt));
+
+  // check collisions with cars only when on road
+  const playerRect = {x: player.x, y: player.y, w: player.w, h: player.h};
+  const roadY = lanes.roadStartY;
+  if(player.y + player.h > roadY && player.y < roadY + lanes.roadLanes*lanes.laneHeight){
+    // colliding with cars?
+    for(let c of cars){
+      if(rectsOverlap(playerRect, c)){
+        // hit
+        loseLife();
+        break;
+      }
+    }
+  }
+
+  // check goal: reached top safe bank (y < 150)
+  if(player.y < 150){
+    scorePoint();
+  }
+}
+
+function draw(){
+  // clear
+  ctx.clearRect(0,0,VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+
+  // background layers
+  drawBackground(ctx);
+
+  // draw cars
+  for(const c of cars) c.draw(ctx);
+
+  // draw player
+  drawPlayer(ctx);
+}
+
+/* main loop */
+function loop(now){
+  if(!running) return; // stop loop on game over
+  const dt = Math.min(0.05, (now - lastTime) / 1000); // clamp delta
+  update(dt);
+  draw();
+  lastTime = now;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ====== UI controls and events ====== */
+document.getElementById('restart').addEventListener('click', ()=> {
+  restartGame();
+});
+
+/* show game over overlay */
+function showGameOver(){
+  // simple modal-like overlay
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(0,0,VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+  ctx.fillStyle = '#fff';
+  roundRect(ctx, VIRTUAL_WIDTH/2 - 220, VIRTUAL_HEIGHT/2 - 85, 440, 170, 12, true, false);
+  ctx.fillStyle = '#111';
+  ctx.font = '24px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('Game Over', VIRTUAL_WIDTH/2, VIRTUAL_HEIGHT/2 - 20);
+  ctx.font = '16px system-ui';
+  ctx.fillText('Final score: ' + score, VIRTUAL_WIDTH/2, VIRTUAL_HEIGHT/2 + 6);
+  ctx.font = '14px system-ui';
+  ctx.fillStyle = '#4b5563';
+  ctx.fillText('Click Restart to play again', VIRTUAL_WIDTH/2, VIRTUAL_HEIGHT/2 + 36);
+}
+
+/* initial reset and helpers */
+resetPlayer();
+spawnTraffic(level);
+
+/* Optional: allow clicking the canvas to nudge up (quick test) */
+canvas.addEventListener('click', ()=> tryMove('up'));
+
+/* Accessibility: show keyboard hints */
+window.addEventListener('keydown', (e)=>{
+  if(e.key === 'r' || e.key === 'R'){ restartGame(); }
+});
+</script>
+</body>
+</html>
